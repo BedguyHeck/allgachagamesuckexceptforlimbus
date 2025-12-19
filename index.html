@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Holy horrible game</title>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;}
+body,html{width:100%;height:100%;font-family:'Roboto',sans-serif;overflow:hidden;background:#111;color:#fff;}
+canvas{position:absolute;top:0;left:0;width:100%;height:100%;z-index:0;}
+.panel{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:1;border-radius:20px;padding:40px;text-align:center;transition:all 0.5s ease;}
+#login-panel{width:90%;max-width:400px;background:rgba(0,0,0,0.5);box-shadow:0 0 40px #ff6f61;}
+#login-panel h1{font-size:36px;margin-bottom:30px;color:#ff6f61;text-shadow:0 0 20px #ff6f61;}
+input{width:80%;padding:15px;margin:10px 0;border-radius:10px;border:none;font-size:18px;outline:none;}
+button{padding:15px 30px;font-size:18px;margin:5px;border-radius:12px;border:none;cursor:pointer;background: linear-gradient(90deg,#ff6f61,#ff3b2e); color:#fff; box-shadow:0 0 10px #ff6f61; transition:0.3s;}
+button:hover{box-shadow:0 0 30px #ff3b2e;transform: scale(1.05);}
+#error-msg{color:#ff6666;font-size:16px;margin-top:10px;}
+#game-panel{display:none;width:90%;max-width:600px;padding:50px;background: rgba(0,0,0,0.5);box-shadow:0 0 40px #ff6f61;border-radius:20px;}
+#game-panel h1{font-size:36px;margin-bottom:20px;color:#ff6f61;text-shadow:0 0 20px #ff6f61;}
+#roll-btn{font-size:28px;margin-top:20px;padding:15px 30px;}
+#auto-roll{font-size:20px;margin-left:10px;}
+#roll-animation{font-size:32px;height:50px;margin-top:20px;}
+#item-display{font-size:36px;margin-top:40px;min-height:70px;transition: all 0.5s ease;}
+#item-display.common{color:#ccc;text-shadow:0 0 5px #ccc;}
+#item-display.rare{color:#4dcfff;text-shadow:0 0 10px #4dcfff;}
+#item-display.epic{color:#b84dff;text-shadow:0 0 20px #b84dff;}
+#item-display.legendary{color:#ffdf00;text-shadow:0 0 30px #ffdf00,0 0 50px #ffd700;}
+#item-display.shiny{color:#fff100;text-shadow:0 0 50px #fff100,0 0 100px #ffd700,0 0 150px #ffdf00;animation: glow 1s infinite alternate;}
+@keyframes glow{0%{transform:scale(1);text-shadow:0 0 50px #fff100,0 0 100px #ffd700;}100%{transform:scale(1.05);text-shadow:0 0 80px #fff100,0 0 150px #ffd700;}}
+#stats{margin-top:40px;font-size:20px;}
+#equipped-name{font-weight:bold;font-size:24px;color:#ffdf00;}
+.confetti{position:absolute;width:10px;height:10px;opacity:0.8;z-index:2;animation:fall 2s linear forwards;border-radius:50%;}
+@keyframes fall{0%{transform:translateY(0) rotate(0deg);}100%{transform:translateY(600px) rotate(720deg);opacity:0;}}
+/* ===== CUTSCENE ===== */
+#cutscene-overlay{
+    position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,30,0.95);color:#fff;display:flex;justify-content:center;align-items:center;text-align:center;flex-direction:column;font-size:2rem;z-index:9999;display:none;
+}
+</style>
+</head>
+<body>
+<canvas id="particles"></canvas>
+
+<div id="login-panel" class="panel">
+<h1>Imagine Playing rng games</h1>
+<input type="text" id="username" placeholder="Username"><br>
+<input type="password" id="password" placeholder="Password"><br>
+<button onclick="registerUser()">Register</button>
+<button onclick="loginUser()">Login</button>
+<div id="error-msg"></div>
+</div>
+
+<div id="game-panel" class="panel">
+<h1>Gacha Simulator</h1>
+<div>
+<button id="roll-btn" onclick="startRoll()">Roll</button>
+<button id="auto-roll" onclick="toggleAutoRoll()">Auto Roll: OFF</button>
+</div>
+<div id="roll-animation"></div>
+<div id="item-display"></div>
+<div id="stats">
+<p>Total Rolls: <span id="roll-count">0</span></p>
+<p>Shiny Items: <span id="shiny-count">0</span></p>
+<p>Current Equipped: <span id="equipped-name">None</span></p>
+</div>
+</div>
+
+<div id="cutscene-overlay"></div>
+
+<script>
+// ===== PARTICLES =====
+const canvas=document.getElementById('particles'); 
+const ctx=canvas.getContext('2d'); 
+canvas.width=window.innerWidth; 
+canvas.height=window.innerHeight; 
+let particlesArray=[];
+for(let i=0;i<80;i++){
+    particlesArray.push({x:Math.random()*canvas.width,y:Math.random()*canvas.height,radius:Math.random()*4+1,dx:(Math.random()-0.5)*0.3,dy:(Math.random()-0.5)*0.3,color:`hsl(${Math.random()*360},80%,60%)`});
+}
+function animateParticles(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    particlesArray.forEach(p=>{
+        ctx.beginPath();
+        ctx.arc(p.x,p.y,p.radius,0,Math.PI*2);
+        ctx.fillStyle=p.color;
+        ctx.fill();
+        p.x+=p.dx;
+        p.y+=p.dy;
+        if(p.x>canvas.width)p.x=0;
+        if(p.x<0)p.x=canvas.width;
+        if(p.y>canvas.height)p.y=0;
+        if(p.y<0)p.y=canvas.height;
+    });
+    requestAnimationFrame(animateParticles);
+}
+animateParticles();
+window.addEventListener('resize',()=>{canvas.width=window.innerWidth;canvas.height=window.innerHeight;});
+
+// ===== USERS =====
+let users=JSON.parse(localStorage.getItem('gacha-users'))||{}; 
+let currentUser=null; 
+let bestItem=null; 
+let rollCount=0; 
+let shinyCount=0;
+let isAdmin=false;
+
+// ===== ITEMS =====
+const items=[
+{name:'Wooden Sword',rarity:'Common',rank:1,icon:'🗡️'},
+{name:'Leather Armor',rarity:'Common',rank:1,icon:'🛡️'},
+{name:'Health Potion',rarity:'Common',rank:1,icon:'🧪'},
+{name:'Magic Stone',rarity:'Common',rank:1,icon:'🔮'},
+{name:'Iron Dagger',rarity:'Common',rank:1,icon:'🗡️'},
+{name:'Wooden Sword',rarity:'Common',rank:1,icon:'🗡️'},
+{name:'Leather Armor',rarity:'Common',rank:1,icon:'🛡️'},
+{name:'Health Potion',rarity:'Common',rank:1,icon:'🧪'},
+{name:'Magic Stone',rarity:'Common',rank:1,icon:'🔮'},
+{name:'Iron Dagger',rarity:'Common',rank:1,icon:'🗡️'},
+{name:'Silver Sword',rarity:'Rare',rank:2,icon:'⚔️'},
+{name:'Steel Armor',rarity:'Rare',rank:2,icon:'🥋'},
+{name:'Elixir',rarity:'Rare',rank:2,icon:'🧴'},
+{name:'Crystal Wand',rarity:'Rare',rank:2,icon:'✨'},
+{name:'Golden Shield',rarity:'Rare',rank:2,icon:'🛡️'},
+{name:'Silver Sword',rarity:'Rare',rank:2,icon:'⚔️'},
+{name:'Steel Armor',rarity:'Rare',rank:2,icon:'🥋'},
+{name:'Elixir',rarity:'Rare',rank:2,icon:'🧴'},
+{name:'Crystal Wand',rarity:'Rare',rank:2,icon:'✨'},
+{name:'Golden Shield',rarity:'Rare',rank:2,icon:'🛡️'},
+{name:'Dragon Slayer',rarity:'Epic',rank:3,icon:'🐉'},
+{name:'Phoenix Feather',rarity:'Epic',rank:3,icon:'🔥'},
+{name:'Orb of Power',rarity:'Epic',rank:3,icon:'💎'},
+{name:'Eternal Bow',rarity:'Epic',rank:3,icon:'🏹'},
+{name:'Mystic Staff',rarity:'Epic',rank:3,icon:'🪄'},
+{name:'Dragon Slayer',rarity:'Epic',rank:3,icon:'🐉'},
+{name:'Phoenix Feather',rarity:'Epic',rank:3,icon:'🔥'},
+{name:'Orb of Power',rarity:'Epic',rank:3,icon:'💎'},
+{name:'Eternal Bow',rarity:'Epic',rank:3,icon:'🏹'},
+{name:'Mystic Staff',rarity:'Epic',rank:3,icon:'🪄'},
+{name:'Excalibur',rarity:'Legendary',rank:4,icon:'⚔️'},
+{name:'Aegis Shield',rarity:'Legendary',rank:4,icon:'🛡️'},
+{name:'Ring of Eternity',rarity:'Legendary',rank:4,icon:'💍'},
+{name:'Staff of the Gods',rarity:'Legendary',rank:4,icon:'🪄'},
+{name:'Crown of Light',rarity:'Legendary',rank:4,icon:'👑'},
+{name:'Excalibur',rarity:'Legendary',rank:4,icon:'⚔️'},
+{name:'Aegis Shield',rarity:'Legendary',rank:4,icon:'🛡️'},
+{name:'Ring of Eternity',rarity:'Legendary',rank:4,icon:'💍'},
+{name:'Staff of the Gods',rarity:'Legendary',rank:4,icon:'🪄'},
+{name:'Crown of Light',rarity:'Legendary',rank:4,icon:'👑'},
+{name:'Shiny Excalibur',rarity:'Shiny',rank:5,icon:'⚔️'},
+{name:'Shiny Aegis',rarity:'Shiny',rank:5,icon:'🛡️'},
+{name:'Shiny Eternal Bow',rarity:'Shiny',rank:5,icon:'🏹'},
+{name:'Shiny Crown of Light',rarity:'Shiny',rank:5,icon:'👑'},
+{name:'Shiny Ring of Eternity',rarity:'Shiny',rank:5,icon:'💍'},
+{name:'Shiny Excalibur',rarity:'Shiny',rank:5,icon:'⚔️'},
+{name:'Shiny Aegis',rarity:'Shiny',rank:5,icon:'🛡️'},
+{name:'Shiny Eternal Bow',rarity:'Shiny',rank:5,icon:'🏹'},
+{name:'Shiny Crown of Light',rarity:'Shiny',rank:5,icon:'👑'},
+{name:'Shiny Ring of Eternity',rarity:'Shiny',rank:5,icon:'💍'},
+{name:'Wooden Sword',rarity:'Common',rank:1,icon:'🗡️'},
+{name:'Leather Armor',rarity:'Common',rank:1,icon:'🛡️'},
+{name:'Health Potion',rarity:'Common',rank:1,icon:'🧪'},
+{name:'Magic Stone',rarity:'Common',rank:1,icon:'🔮'},
+{name:'Iron Dagger',rarity:'Common',rank:1,icon:'🗡️'},
+{name:'Wooden Sword',rarity:'Common',rank:1,icon:'🗡️'},
+{name:'Leather Armor',rarity:'Common',rank:1,icon:'🛡️'},
+{name:'Health Potion',rarity:'Common',rank:1,icon:'🧪'},
+{name:'Magic Stone',rarity:'Common',rank:1,icon:'🔮'},
+{name:'Iron Dagger',rarity:'Common',rank:1,icon:'🗡️'},
+{name:'Silver Sword',rarity:'Rare',rank:2,icon:'⚔️'},
+{name:'Steel Armor',rarity:'Rare',rank:2,icon:'🥋'},
+{name:'Elixir',rarity:'Rare',rank:2,icon:'🧴'},
+{name:'Crystal Wand',rarity:'Rare',rank:2,icon:'✨'},
+{name:'Golden Shield',rarity:'Rare',rank:2,icon:'🛡️'},
+{name:'Silver Sword',rarity:'Rare',rank:2,icon:'⚔️'},
+{name:'Steel Armor',rarity:'Rare',rank:2,icon:'🥋'},
+{name:'Elixir',rarity:'Rare',rank:2,icon:'🧴'},
+{name:'Crystal Wand',rarity:'Rare',rank:2,icon:'✨'},
+{name:'Golden Shield',rarity:'Rare',rank:2,icon:'🛡️'},
+{name:'Dragon Slayer',rarity:'Epic',rank:3,icon:'🐉'},
+{name:'Phoenix Feather',rarity:'Epic',rank:3,icon:'🔥'},
+{name:'Orb of Power',rarity:'Epic',rank:3,icon:'💎'},
+{name:'Eternal Bow',rarity:'Epic',rank:3,icon:'🏹'},
+{name:'Mystic Staff',rarity:'Epic',rank:3,icon:'🪄'},
+{name:'Excalibur',rarity:'Legendary',rank:4,icon:'⚔️'},
+{name:'Aegis Shield',rarity:'Legendary',rank:4,icon:'🛡️'},
+{name:'Ring of Eternity',rarity:'Legendary',rank:4,icon:'💍'},
+{name:'Staff of the Gods',rarity:'Legendary',rank:4,icon:'🪄'},
+{name:'Crown of Light',rarity:'Legendary',rank:4,icon:'👑'},
+{name:'Shiny Excalibur',rarity:'Shiny',rank:5,icon:'⚔️'},
+{name:'Shiny Aegis',rarity:'Shiny',rank:5,icon:'🛡️'},
+{name:'Shiny Eternal Bow',rarity:'Shiny',rank:5,icon:'🏹'},
+{name:'Shiny Crown of Light',rarity:'Shiny',rank:5,icon:'👑'},
+{name:'Shiny Ring of Eternity',rarity:'Shiny',rank:5,icon:'💍'},
+{name:'Wooden Sword',rarity:'Common',rank:1,icon:'🗡️'},
+{name:'Leather Armor',rarity:'Common',rank:1,icon:'🛡️'},
+{name:'Health Potion',rarity:'Common',rank:1,icon:'🧪'},
+{name:'Magic Stone',rarity:'Common',rank:1,icon:'🔮'},
+{name:'Iron Dagger',rarity:'Common',rank:1,icon:'🗡️'},
+{name:'Silver Sword',rarity:'Rare',rank:2,icon:'⚔️'},
+{name:'Steel Armor',rarity:'Rare',rank:2,icon:'🥋'},
+{name:'Elixir',rarity:'Rare',rank:2,icon:'🧴'},
+{name:'Crystal Wand',rarity:'Rare',rank:2,icon:'✨'},
+{name:'Golden Shield',rarity:'Rare',rank:2,icon:'🛡️'},
+{name:'Dragon Slayer',rarity:'Epic',rank:3,icon:'🐉'},
+{name:'Phoenix Feather',rarity:'Epic',rank:3,icon:'🔥'},
+{name:'Orb of Power',rarity:'Epic',rank:3,icon:'💎'},
+{name:'Eternal Bow',rarity:'Epic',rank:3,icon:'🏹'},
+{name:'Mystic Staff',rarity:'Epic',rank:3,icon:'🪄'}
+];
+
+// ===== CUTSCENES FOR LEGENDARY & SHINY =====
+const cutsceneMessages = {
+    "Excalibur": [
+        "✨ Legendary Found! ✨",
+        "The mighty Excalibur emerges from the shadows...",
+        "Its blade glows with an unstoppable force!",
+        "You have obtained Excalibur!"
+    ],
+    "Aegis Shield": [
+        "🛡️ Legendary Found! 🛡️",
+        "The Aegis Shield descends from the heavens...",
+        "Its protection is unmatched across realms!",
+        "You have obtained Aegis Shield!"
+    ],
+    "Ring of Eternity": [
+        "💍 Legendary Found! 💍",
+        "Time bends around the Ring of Eternity...",
+        "Its power is infinite!",
+        "You have obtained Ring of Eternity!"
+    ],
+    "Staff of the Gods": [
+        "🪄 Legendary Found! 🪄",
+        "A Staff of the Gods appears, radiating divine energy...",
+        "The world trembles before its magic!",
+        "You have obtained Staff of the Gods!"
+    ],
+    "Crown of Light": [
+        "👑 Legendary Found! 👑",
+        "The Crown of Light shines brilliantly atop your head...",
+        "You feel unstoppable!",
+        "You have obtained Crown of Light!"
+    ],
+    "Shiny Excalibur": [
+        "⚡ SHINY! ⚡",
+        "Shiny Excalibur sparkles with extraordinary power!",
+        "Its brilliance blinds the eyes of mere mortals!",
+        "You have obtained Shiny Excalibur!"
+    ],
+    "Shiny Aegis": [
+        "⚡ SHINY! ⚡",
+        "Shiny Aegis descends, glowing with divine defense!",
+        "All attacks will falter before you!",
+        "You have obtained Shiny Aegis!"
+    ],
+    "Shiny Eternal Bow": [
+        "⚡ SHINY! ⚡",
+        "The Shiny Eternal Bow radiates unmatched precision!",
+        "Every arrow you shoot pierces destiny itself!",
+        "You have obtained Shiny Eternal Bow!"
+    ],
+    "Shiny Crown of Light": [
+        "⚡ SHINY! ⚡",
+        "Shiny Crown of Light dazzles with pure brilliance!",
+        "You shine like the sun above all!",
+        "You have obtained Shiny Crown of Light!"
+    ],
+    "Shiny Ring of Eternity": [
+        "⚡ SHINY! ⚡",
+        "The Shiny Ring of Eternity bends reality to your will!",
+        "Time itself bows to your command!",
+        "You have obtained Shiny Ring of Eternity!"
+    ]
+};
+
+// ===== OVERRIDE rollItem TO TRIGGER CUTSCENES =====
+function rollItem(){
+    const item=getRandomItem();
+    rollCount++;
+    if(item.rarity==='Shiny') shinyCount++;
+
+    if(!bestItem || item.rank>bestItem.rank){
+        bestItem=item;
+        const display=document.getElementById('item-display');
+        display.innerHTML=`${item.icon} ${item.name}`;
+        display.className='';
+        display.classList.add(item.rarity.toLowerCase());
+        if(item.rarity==='Shiny') spawnConfetti();
+    }
+
+    // Trigger cutscene for Legendary or Shiny
+    if(item.rank >= 4 && cutsceneMessages[item.name]){
+        startFullscreenCutscene(cutsceneMessages[item.name], { typeSpeed: 50, pauseBetween: 2000 });
+    }
+
+    updateStats();
+    updateEquipped();
+    saveProgress();
+}
+
+
+// ===== LOGIN / REGISTER =====
+function registerUser(){
+    const user=document.getElementById('username').value.trim();
+    const pass=document.getElementById('password').value.trim();
+    const err=document.getElementById('error-msg');
+    if(!user||!pass){err.textContent='Enter username and password'; return;}
+    if(users[user]){err.textContent='Username exists'; return;}
+    users[user]={password:pass,bestItem:null,rollCount:0,shinyCount:0};
+    localStorage.setItem('gacha-users',JSON.stringify(users));
+    err.style.color='lime'; 
+    err.textContent='Registered! You can login now.';
+}
+function loginUser(){
+    const user=document.getElementById('username').value.trim();
+    const pass=document.getElementById('password').value.trim();
+    const err=document.getElementById('error-msg');
+    if(!user||!pass){err.textContent='Enter username and password'; return;}
+    if(!users[user]||users[user].password!==pass){err.textContent='Wrong username or password'; return;}
+    currentUser=user; 
+    bestItem=users[user].bestItem; 
+    rollCount=users[user].rollCount||0; 
+    shinyCount=users[user].shinyCount||0;
+    document.getElementById('login-panel').style.display='none';
+    document.getElementById('game-panel').style.display='block';
+    updateStats(); updateEquipped();
+    if(currentUser==="Admin"){ // <-- set your admin username here
+        isAdmin=true; createAdminPanel();
+    }
+}
+
+// ===== ADMIN PANEL =====
+function createAdminPanel(){
+    const gamePanel=document.getElementById('game-panel');
+    const adminDiv=document.createElement('div');
+    adminDiv.id="admin-panel";
+    adminDiv.style.marginTop="20px";
+    adminDiv.innerHTML=`
+        <h2 style="color:#ffdf00;">ADMIN PANEL</h2>
+        <button id="grant-items-btn" style="padding:10px 20px;margin:5px;">Grant All Items</button>
+        <button id="trigger-cutscene-btn" style="padding:10px 20px;margin:5px;">Trigger Cutscene</button>
+    `;
+    gamePanel.appendChild(adminDiv);
+
+    ddocument.getElementById('trigger-cutscene-btn').onclick = () => {
+    const messages = [
+        "⚠ ADMIN CUTSCENE ⚠",
+        "Neon energy surges across the simulator...",
+        "All Legendary and Shiny items awaken!",
+        "Prepare for ultimate chaos!",
+        "Cutscene complete!"
+    ];
+
+    startFullscreenCutscene(messages, {
+        typeSpeed: 50,
+        pauseBetween: 2000,
+        glowWords: ["Neon", "⚠", "Legendary", "Shiny"]
+    });
+
+    // Grant all items during cutscene
+    items.forEach(item => { if (!bestItem || item.rank > bestItem.rank) bestItem = item; });
+    rollCount += 100;
+    shinyCount += items.filter(i => i.rarity === 'Shiny').length;
+    updateStats(); 
+    updateEquipped(); 
+    saveProgress();
+};
+
+}
+
+// ===== ROLLING =====
+let rolling=false;
+function getRandomItem(){ const roll=Math.random()*100; if(roll<0.00000347)return items.filter(i=>i.rarity==='Shiny')[Math.floor(Math.random()*5)];
+if(roll<0.000694)return items.filter(i=>i.rarity==='Legendary')[Math.floor(Math.random()*5)];
+if(roll<0.0167)return items.filter(i=>i.rarity==='Epic')[Math.floor(Math.random()*5)];
+if(roll<0.002)return items.filter(i=>i.rarity==='Rare')[Math.floor(Math.random()*5)];
+return items.filter(i=>i.rarity==='Common')[Math.floor(Math.random()*5)];}
+function startRoll(){ if(rolling) return; rolling=true; const animationDiv=document.getElementById('roll-animation'); let count=0;
+const interval=setInterval(()=>{ let tempItem=items[Math.floor(Math.random()*items.length)];
+animationDiv.innerHTML=`${tempItem.icon} ${tempItem.name}`; count++;
+if(count>10){ clearInterval(interval); animationDiv.textContent=''; rollItem(); rolling=false; } },100);}
+function rollItem(){ const item=getRandomItem(); rollCount++; if(item.rarity==='Shiny') shinyCount++;
+if(!bestItem || item.rank>bestItem.rank){ bestItem=item; const display=document.getElementById('item-display'); display.innerHTML=`${item.icon} ${item.name}`; display.className=''; display.classList.add(item.rarity.toLowerCase()); if(item.rarity==='Shiny') spawnConfetti(); }
+updateStats(); updateEquipped(); saveProgress();}
+function updateStats(){ document.getElementById('roll-count').textContent=rollCount; document.getElementById('shiny-count').textContent=shinyCount; }
+function updateEquipped(){ if(bestItem){ document.getElementById('equipped-name').textContent=`${bestItem.icon} ${bestItem.rarity}: ${bestItem.name}`; } else { document.getElementById('equipped-name').textContent='None'; } }
+function saveProgress(){ if(!currentUser) return; users[currentUser].bestItem=bestItem; users[currentUser].rollCount=rollCount; users[currentUser].shinyCount=shinyCount; localStorage.setItem('gacha-users',JSON.stringify(users));}
+
+// ===== AUTO ROLL =====
+let autoRolling=false; let lastRollTime=0; const autoRollIntervalMs=600;
+function toggleAutoRoll(){ autoRolling=!autoRolling; const btn=document.getElementById('auto-roll'); if(autoRolling){ btn.textContent='Auto Roll: ON'; lastRollTime=Date.now(); runAutoRoll(); }else{ btn.textContent='Auto Roll: OFF'; } }
+function runAutoRoll(){ if(!autoRolling) return; const now=Date.now(); const elapsed=now-lastRollTime; const rollsDue=Math.floor(elapsed/autoRollIntervalMs);
+for(let i=0;i<rollsDue;i++) startRoll(); if(rollsDue>0) lastRollTime+=rollsDue*autoRollIntervalMs; setTimeout(runAutoRoll,100);}
+
+// ===== CONFETTI =====
+function spawnConfetti(){ for(let i=0;i<30;i++){ const confetti=document.createElement('div'); confetti.className='confetti'; confetti.style.left=Math.random()*window.innerWidth+'px'; confetti.style.background=['gold','#ffdf00','#ffd700','#fff100'][Math.floor(Math.random()*4)]; document.body.appendChild(confetti); setTimeout(()=>{ confetti.remove(); },2000); }}
+
+// ===== FULLSCREEN CUTSCENE =====
+function startFullscreenCutscene(messages, options={}) {
+    const overlay=document.getElementById('cutscene-overlay');
+    overlay.style.display='flex'; overlay.innerHTML='';
+    const { typeSpeed=50, pauseBetween=1500, glowWords=[] } = options;
+
+    let index=0;
+    function showNextMessage(){
+        if(index>=messages.length){ overlay.style.display='none'; return; }
+        const msg=messages[index];
+        const p=document.createElement('p');
+        p.style.margin='20px'; p.style.fontSize='3rem';
+        overlay.appendChild(p);
+        let charIndex=0;
+        function typeChar(){
+            if(charIndex<msg.length){
+                let c=msg[charIndex];
+                glowWords.forEach(word=>{ if(msg.substr(charIndex,word.length)===word){ c=`<span style="color:#ffdf00;">${word}</span>`; charIndex+=word.length-1; } });
+                p.innerHTML+=c;
+                charIndex++;
+                setTimeout(typeChar,typeSpeed);
+            } else {
+                index++; setTimeout(showNextMessage,pauseBetween);
+            }
+        }
+        typeChar();
+    }
+    showNextMessage();
+}
+</script>
+</body>
+</html>
